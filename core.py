@@ -440,6 +440,17 @@ def start_websocket_server(payload: dict):
     import websockets
     import asyncio
 
+    if sys.platform == "win32":
+        # WindowsProactorEventLoopPolicy (asyncio.run()'s default on Windows) breaks
+        # asyncio.sleep() timing inside this server's send loop: with a client actively
+        # receiving, asyncio.sleep(refresh_rate) returns in ~0.05ms instead of
+        # refresh_rate seconds, so the WS server floods the client at thousands of
+        # msg/sec regardless of the configured refresh_rate. Reproduced in isolation
+        # (no vendor code involved) with websockets 17.0.1 on Python 3.12/Windows;
+        # switching to the selector policy restores correct sleep() timing (see
+        # cornerman/PROGRESS.md 2026-08-20 for the measurement).
+        asyncio.set_event_loop_policy(asyncio.WindowsSelectorEventLoopPolicy())
+
     async def start_server(payload: dict):
         async with websockets.serve(
             lambda ws: handle_connection(ws, payload),
