@@ -248,6 +248,34 @@ def detect_image(img, scale_x, scale_y, template_file: str, region: tuple[int, i
     return np.max(res)
 
 
+def locate_image(img, scale_x, scale_y, template_file: str, region: tuple[int, int, int, int] = None):
+    # Like detect_image(), but returns where the best match is instead of just whether one exists.
+    # Coordinates returned are relative to the original (uncropped) img, so callers can use them
+    # directly against fresh captures without re-deriving the region offset.
+    offset_x, offset_y = 0, 0
+    if region:
+        x, y, w, h = region
+        offset_x, offset_y = x, y
+        img = img.crop((x, y, x + w, y + h))
+    img = cv2.cvtColor(np.array(img), cv2.COLOR_RGB2GRAY)
+
+    template = cv2.imread(template_file, cv2.IMREAD_GRAYSCALE)
+
+    if template is None:
+        raise FileNotFoundError("Template image not found")
+
+    template = resize_template(template, scale_x, scale_y)
+    template_h, template_w = template.shape[:2]
+
+    res = cv2.matchTemplate(img, template, cv2.TM_CCOEFF_NORMED)
+    _min_val, max_val, _min_loc, max_loc = cv2.minMaxLoc(res)
+    del img
+    gc.collect()
+
+    match_x, match_y = max_loc
+    return (offset_x + match_x, offset_y + match_y), (template_w, template_h), max_val
+
+
 def get_color_match_in_region(img, region: tuple[int, int, int, int], target_color: tuple | list[tuple], deviation: float = 0.15):
     x, y, w, h = region
     cropped_area = img.crop((x, y, x + w, y + h))
